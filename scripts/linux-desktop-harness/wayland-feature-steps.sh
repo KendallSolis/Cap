@@ -6,7 +6,12 @@
 #   magnifier  the picker's magnifier over the frozen desktop (GNOME, which
 #              takes injected pointer motion);
 #   text       Capture Text reads two lines of text and a QR code into the
-#              clipboard.
+#              clipboard;
+#   timer      the self-timer over another app's window: a click during the
+#              countdown goes through Cap's overlay to the window (GNOME);
+#   pin        a pinned screenshot shows its image exactly, moves when nudged
+#              and stays above a window opened after it (Plasma's layer
+#              shell; GNOME pins are normal windows).
 
 want() { [[ " $STEPS " == *" $1 "* ]]; }
 rect_of() { python3 -c 'import json, sys; print(",".join(map(str, json.loads(sys.argv[1])[int(sys.argv[2])][:4])))' "$monitors" "$1"; }
@@ -129,19 +134,25 @@ if want freeze; then
   settle
 fi
 
+# One virtual pointer for every step that needs it (see mutter-pointer.py).
+pointer() { # pointer <command>: prints its one-line answer
+  if [[ -z ${POINTER_PID:-} ]]; then
+    coproc POINTER { python3 "$here/mutter-pointer.py" 2>>"$out/actions.log"; }
+    read -r -t 10 ready <&"${POINTER[0]}" && note "$ready"
+  fi
+  echo "$1" >&"${POINTER[1]}"
+  read -r -t 10 reply <&"${POINTER[0]}" && note "pointer: $reply"
+}
+
 if want magnifier && [[ $kde == no ]]; then
   capture_settings '{"freezeScreen": true, "showMagnifier": true, "crosshairMode": "always"}'
-  coproc POINTER { python3 "$here/mutter-pointer.py" 2>>"$out/actions.log"; }
-  read -r -t 10 ready <&"${POINTER[0]}" && note "$ready"
-  echo "move-to 700 500" >&"${POINTER[1]}"
-  read -r -t 5 reply <&"${POINTER[0]}"
+  pointer "move-to 700 500"
   launch magnifier CAP_GPUI_AUTO_HOTKEY=wait,screenshotArea
   if wait_log "screen frozen for the screenshot picker" 30; then
     sleep 1
     # Two small moves: the picker follows the pointer once it is over it.
     for point in "702 502" "704 504"; do
-      echo "move-to $point" >&"${POINTER[1]}"
-      read -r -t 5 reply <&"${POINTER[0]}"
+      pointer "move-to $point"
       sleep 0.5
     done
     sleep 1
@@ -152,8 +163,77 @@ if want magnifier && [[ $kde == no ]]; then
     result magnifier not-frozen
   fi
   stop
-  kill "$POINTER_PID" 2>/dev/null
 fi
+
+if want timer && [[ $kde == no ]]; then
+  capture_settings '{"freezeScreen": true, "showMagnifier": false, "selfTimerSeconds": 3}'
+  GDK_BACKEND=wayland gjs -m "$here/target-window.js" >"$out/target-window.log" 2>&1 &
+  target=$!
+  sleep 3
+  read -r tx ty tw th < <(python3 -c 'import json, sys; print(*json.loads(sys.argv[1] or "[0,0,0,0]"))' \
+    "$(shell_json "(w => { if (!w) return [0, 0, 0, 0]; const r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height]; })(global.display.list_all_windows().find(w => w.get_title() === 'Harness target'))")")
+  note "timer target: $tx,$ty ${tw}x$th"
+  pointer "move-to 100 600"
+  launch timer CAP_GPUI_AUTO_HOTKEY=wait,screenshotSelfTimer
+  if wait_log "overlays opened" 30; then
+    sleep 1.5
+    pointer "drag $((tx - 20)) $((ty - 20)) $((tx + tw + 20)) $((ty + th + 20))"
+    sleep 1
+    # During the countdown: a click on the window under Cap's overlay.
+    pointer "click-at $((tx + tw / 2)) $((ty + th / 2))"
+    result timer_fired "$(wait_log "self-timer fired" 15 && echo yes || echo no)"
+    if wait_log "screenshot captured" 20; then
+      cp "$(captured_png)" "$out/shots/timer.png"
+      centre=$(python3 "$here/pixel.py" "$out/shots/timer.png" 0.5 0.5)
+      note "timer capture centre: $centre"
+      result timer_click_reached_window "$([[ $centre == "0,204,0" ]] && echo yes || echo "no ($centre)")"
+    else
+      result timer_click_reached_window no-capture
+    fi
+  else
+    result timer_fired "no-picker"
+  fi
+  stop
+  kill "$target" 2>/dev/null
+fi
+if want pin; then
+  desktop_picture "$coded"
+  settle
+  python3 "$here/fixture-png.py" "$HOME/pin.png" 300 200 1000 1000 invert
+  launch pin CAP_GPUI_AUTO_PIN="$HOME/pin.png" CAP_GPUI_AUTO_PIN_DELAY=6000 \
+    "CAP_GPUI_AUTO_PIN_STEPS=wait:4000;nudge:right:fast;nudge:right:fast;wait:60000"
+  if wait_log "screenshot pinned" 30; then
+    sleep 2
+    reference "$out/shots/pin-opened.png"
+    opened=$(python3 "$here/find-pin.py" "$out/shots/pin-opened.png" "$HOME/pin.png")
+    note "pin opened: $opened"
+    result pin_shown "$opened"
+    sleep 5
+    reference "$out/shots/pin-nudged.png"
+    nudged=$(python3 "$here/find-pin.py" "$out/shots/pin-nudged.png" "$HOME/pin.png")
+    note "pin nudged: $nudged"
+    result pin_moved_by "$(python3 -c 'import sys
+a, b = sys.argv[1].split()[0], sys.argv[2].split()[0]
+if "none" in (a + b):
+    print("unknown")
+else:
+    (x1, y1), (x2, y2) = (map(int, v.split("=")[1].split(",")) for v in (a, b))
+    print(f"{x2 - x1},{y2 - y1}")' "$opened" "$nudged")"
+    # Another window opened after the pin, over it.
+    GDK_BACKEND=wayland gjs -m "$here/target-window.js" >"$out/target-window.log" 2>&1 &
+    target=$!
+    sleep 4
+    reference "$out/shots/pin-covered.png"
+    result pin_above_new_window "$(python3 "$here/find-pin.py" "$out/shots/pin-covered.png" "$HOME/pin.png")"
+    kill "$target" 2>/dev/null
+  else
+    result pin_shown "not-pinned ($(grep -a 'pinned screenshot\|pins open' "$log" | tail -1 | cut -c1-160))"
+  fi
+  result pin_layer "$(grep -ac 'pins open as normal windows' "$log")"
+  stop
+fi
+
+[[ -n ${POINTER_PID:-} ]] && kill "$POINTER_PID" 2>/dev/null
 
 if want text; then
   python3 "$here/text-fixture.py" "$HOME/text.png" "$layout_width" "$layout_height" "$monitors"
