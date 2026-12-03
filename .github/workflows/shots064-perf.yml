@@ -205,7 +205,7 @@ jobs:
           bash perf-harness/mac/setup.sh "$RUNNER_TEMP/z/base" "$RUNNER_TEMP/z/all" "$RUNNER_TEMP/apps"
       - name: Reliability loop
         run: |
-          . "$RUNNER_TEMP/apps/env.sh"; export WORK="$RUNNER_TEMP/out/reliab-${{ matrix.set.name }}" CHURN=1
+          . "$RUNNER_TEMP/apps/env.sh"; export WORK="$RUNNER_TEMP/out/reliab-${{ matrix.set.name }}" CHURN=1 APP_RUST_LOG="info,cap_gpui::target_overlay=debug"
           bash perf-harness/mac/reliab.sh ${{ matrix.set.variant }} ${{ needs.config.outputs.reliab_n }} ${{ matrix.set.modes }}
       - uses: actions/upload-artifact@v4
         if: always()
