@@ -65,8 +65,8 @@ jobs:
       fail-fast: false
       matrix:
         case:
-          - { name: "1 display, picker features", monitors: "1920x1080", steps: "freeze magnifier text timer pin" }
-          - { name: "2 displays, picker features", monitors: "1920x1080 1920x1080", steps: "freeze magnifier text timer pin" }
+          - { name: "1 display, picker features", monitors: "1920x1080", steps: "freeze magnifier text timer pin scroll" }
+          - { name: "2 displays, picker features", monitors: "1920x1080 1920x1080", steps: "freeze magnifier text timer pin scroll" }
           - { name: "2 displays, captures", monitors: "1920x1080 1920x1080", steps: "" }
     steps:
       - uses: actions/checkout@v4
