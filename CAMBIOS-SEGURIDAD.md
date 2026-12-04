@@ -32,3 +32,10 @@ El release `cap-v0.6.3` de GitHub no trae instalador, así que no hay un checksu
 ## Pruebas
 
 No aplica: no hubo cambios de código. Se verificó el instalador (tabla de arriba).
+
+## Análisis estático con REA 7.0.0 (2026-12-03)
+
+Se corrió `rea audit-release-exposure` sobre `Cap_0.6.3_x64-setup.exe`, solo leyendo:
+- No hay archivos de depuración al lado (`.pdb`, `.map`) ni rutas de compilación (PDB) en el instalador.
+- Las dependencias de Rust y las rutas de Go quedan como «desconocido», porque el contenido del instalador va comprimido.
+- **Límite:** REA no abre instaladores NSIS (`unsupported_target: pe`) y en la PC no hay 7-Zip, así que no se pudo listar ni buscar dominios dentro de la app instalada. Para hacerlo habría que instalar 7-Zip (no se hizo) o analizar la carpeta ya instalada, solo leyendo. La confianza sigue viniendo de las dos firmas (Authenticode y minisign) y de Defender.
