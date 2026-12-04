@@ -1,0 +1,34 @@
+# Cambios de seguridad — Cap (copia de KendallSolis)
+
+**Revisión:** 2026-12-03, sobre el commit `a91ab1c` (2026-12-03) de `CapSoftware/Cap`.
+**Riesgo:** medio. **No es malicioso.** El detalle está en `REVISION.md`, sección 6, hallazgos 6-1 a 6-10.
+
+## Cambios de código
+
+**Ninguno.** El código de Cap no se modificó. Los riesgos encontrados se controlan con ajustes de la app y con la forma de usarla, así que no hace falta compilar una versión propia. La app se instala con el instalador oficial firmado.
+
+## Instalador verificado (no compilado aquí)
+
+| Dato | Valor |
+|---|---|
+| Archivo | `instaladores\6-cap\Cap_0.6.3_x64-setup.exe` (129,2 MB) |
+| Origen | `cdn.crabnebula.app`, el mismo destino que usa la ruta de descarga oficial de `apps/web` |
+| SHA256 | `2B24EE786E65925138B141AFF5B05FFF3E375E92A91AB95BE8D952E96D92F1EC` |
+| Firma de Windows (Authenticode) | Válida. Firmante: SignPath Foundation; emisor: GlobalSign GCC R45 CodeSigning CA 2020 |
+| Firma de actualización (minisign) | Válida contra `UPDATER_PUBLIC_KEY` de `apps/desktop-gpui/src/installer.rs`. La comprobó la sesión «mente open sorce». |
+| Windows Defender | Sin amenazas |
+
+El release `cap-v0.6.3` de GitHub no trae instalador, así que no hay un checksum de GitHub con qué compararlo. La confianza viene de las dos firmas.
+
+## Qué apagar o cómo usarlo al abrir la app
+
+1. **Usar el modo «Studio»**, que graba todo en local y no pide cuenta. No usar «Instant»: sube la grabación a cap.so y el video queda público para cualquiera que tenga el enlace (6-1).
+2. **Apagar «Capturar teclado»** en Ajustes. Viene prendido y guarda en un archivo cada tecla que presionas mientras grabas, contraseñas incluidas (6-2).
+3. **Apagar «Compartir telemetría anónima»** en Ajustes → General → Privacidad (6-7).
+4. **No usar `cap update`.** Baja un script de cap.so y lo ejecuta sin verificarlo (`irm | iex`) (6-3). La app de escritorio se actualiza sola, con firma.
+5. **No usar `cap agents install`.** Escribe una skill en `~/.claude/skills` y un MCP en `~/.claude.json` (6-4). Si alguna vez se quiere, va por el instalador `.ps1` con respaldo.
+6. Dejar apagada la función «Reuniones» (6-6). Ya viene apagada.
+
+## Pruebas
+
+No aplica: no hubo cambios de código. Se verificó el instalador (tabla de arriba).
